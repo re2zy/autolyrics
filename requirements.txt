@@ -1,0 +1,28 @@
+torch
+torchaudio
+transformers
+datasets
+peft
+jiwer
+gradio
+accelerate
+librosa
+soundfile
+numpy
+jupyter
+# AutoLyrics dependencies
+# Install with: pip install -r requirements.txt
+
+# ML / Audio
+torch>=2.0.0
+transformers>=4.36.0    # no upper bound needed — we don't use pipeline
+soundfile>=0.12.1
+numpy>=1.24.0
+
+# API
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9     # required for FastAPI file uploads
+
+# Dev / testing (optional)
+httpx>=0.27.0               # for testing FastAPI endpoints            # for testing FastAPI endpoints
