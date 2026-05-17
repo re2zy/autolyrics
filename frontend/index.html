@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AutoLyrics</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet" />
+<style>
+  /* ── Reset & Vars ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0a0a0f;
+    --surface:   #13131a;
+    --border:    #1e1e2e;
+    --accent:    #e8ff47;
+    --accent2:   #ff6b6b;
+    --text:      #e8e8f0;
+    --muted:     #4a4a6a;
+    --active-bg: rgba(232, 255, 71, 0.08);
+    --font-display: 'Bebas Neue', sans-serif;
+    --font-body:    'DM Sans', sans-serif;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-weight: 300;
+    overflow-x: hidden;
+  }
+
+  /* ── Noise texture overlay ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Layout ── */
+  .app {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* ── Header ── */
+  header {
+    padding: 48px 0 32px;
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    font-family: var(--font-display);
+    font-size: clamp(48px, 8vw, 80px);
+    letter-spacing: 0.04em;
+    color: var(--accent);
+    line-height: 1;
+  }
+
+  .logo span {
+    color: var(--text);
+  }
+
+  .tagline {
+    font-size: 13px;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  /* ── Upload zone ── */
+  .upload-section {
+    padding: 48px 0 32px;
+  }
+
+  .drop-zone {
+    border: 1.5px dashed var(--border);
+    border-radius: 4px;
+    padding: 56px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+  }
+
+  .drop-zone:hover,
+  .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: var(--active-bg);
+  }
+
+  .drop-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .drop-icon {
+    font-size: 40px;
+    margin-bottom: 16px;
+    display: block;
+  }
+
+  .drop-label {
+    font-size: 15px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .drop-label strong {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .file-name {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--accent);
+    font-weight: 500;
+    letter-spacing: 0.05em;
+  }
+
+  /* ── Player ── */
+  .player-section {
+    margin-top: 24px;
+    display: none;
+  }
+
+  .player-section.visible { display: block; }
+
+  audio {
+    width: 100%;
+    height: 40px;
+    border-radius: 2px;
+    accent-color: var(--accent);
+    filter: invert(1) hue-rotate(60deg) brightness(0.85);
+  }
+
+  /* ── Transcribe button ── */
+  .btn {
+    margin-top: 20px;
+    width: 100%;
+    padding: 16px 24px;
+    background: var(--accent);
+    color: #0a0a0f;
+    border: none;
+    border-radius: 3px;
+    font-family: var(--font-display);
+    font-size: 22px;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+
+  .btn:hover  { opacity: 0.88; }
+  .btn:active { transform: scale(0.99); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* ── Status ── */
+  .status {
+    margin-top: 20px;
+    font-size: 13px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    min-height: 20px;
+    text-transform: uppercase;
+  }
+
+  .status.error { color: var(--accent2); }
+
+  /* ── Spinner ── */
+  .spinner {
+    display: inline-block;
+    width: 12px; height: 12px;
+    border: 2px solid var(--muted);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Lyrics panel ── */
+  .lyrics-section {
+    margin-top: 40px;
+    padding-bottom: 80px;
+    display: none;
+  }
+
+  .lyrics-section.visible { display: block; }
+
+  .lyrics-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 24px;
+    border-top: 1px solid var(--border);
+    padding-top: 32px;
+  }
+
+  .lyrics-title {
+    font-family: var(--font-display);
+    font-size: 28px;
+    letter-spacing: 0.1em;
+    color: var(--text);
+  }
+
+  .lyrics-count {
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  /* ── Individual lyric lines ── */
+  .lyric-line {
+    display: flex;
+    gap: 20px;
+    padding: 14px 16px;
+    border-radius: 3px;
+    margin-bottom: 4px;
+    transition: background 0.15s;
+    cursor: pointer;
+    align-items: baseline;
+  }
+
+  .lyric-line:hover { background: rgba(255,255,255,0.03); }
+
+  .lyric-line.active {
+    background: var(--active-bg);
+    border-left: 2px solid var(--accent);
+    padding-left: 14px;
+  }
+
+  .lyric-timestamp {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
+    min-width: 52px;
+    padding-top: 2px;
+    flex-shrink: 0;
+  }
+
+  .lyric-line.active .lyric-timestamp { color: var(--accent); }
+
+  .lyric-text {
+    font-size: clamp(17px, 2.5vw, 22px);
+    font-weight: 300;
+    line-height: 1.4;
+    color: var(--muted);
+    transition: color 0.2s, font-size 0.15s;
+  }
+
+  .lyric-line.active .lyric-text {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  /* ── Scroll container for lyrics ── */
+  .lyrics-scroll {
+    max-height: 520px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .lyrics-scroll::-webkit-scrollbar { width: 4px; }
+  .lyrics-scroll::-webkit-scrollbar-track { background: transparent; }
+  .lyrics-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="logo">AUTO<span>LYRICS</span></div>
+    <p class="tagline">Song → Synced Lyrics</p>
+  </header>
+
+  <main>
+    <section class="upload-section">
+
+      <!-- Drop zone -->
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept="audio/*" />
+        <span class="drop-icon">🎵</span>
+        <p class="drop-label">
+          <strong>Click to upload</strong> or drag & drop<br />
+          webm · mp3 · wav · flac · m4a
+        </p>
+        <p class="file-name" id="fileName"></p>
+      </div>
+
+      <!-- Audio player (shown after file selected) -->
+      <div class="player-section" id="playerSection">
+        <audio id="audioPlayer" controls></audio>
+        <button class="btn" id="transcribeBtn">TRANSCRIBE</button>
+        <p class="status" id="status"></p>
+      </div>
+
+    </section>
+
+    <!-- Lyrics output -->
+    <section class="lyrics-section" id="lyricsSection">
+      <div class="lyrics-header">
+        <span class="lyrics-title">LYRICS</span>
+        <span class="lyrics-count" id="lyricsCount"></span>
+      </div>
+      <div class="lyrics-scroll" id="lyricsScroll">
+        <div id="lyricsContainer"></div>
+      </div>
+    </section>
+  </main>
+
+</div>
+
+<script>
+// ── Config ────────────────────────────────────────────────────────────────────
+const API_BASE = "http://localhost:8000";
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let segments = [];      // [{text, start, end}, …]
+let audioFile = null;
+
+// ── Elements ──────────────────────────────────────────────────────────────────
+const dropZone      = document.getElementById("dropZone");
+const fileInput     = document.getElementById("fileInput");
+const fileName      = document.getElementById("fileName");
+const playerSection = document.getElementById("playerSection");
+const audioPlayer   = document.getElementById("audioPlayer");
+const transcribeBtn = document.getElementById("transcribeBtn");
+const statusEl      = document.getElementById("status");
+const lyricsSection = document.getElementById("lyricsSection");
+const lyricsContainer = document.getElementById("lyricsContainer");
+const lyricsCount   = document.getElementById("lyricsCount");
+const lyricsScroll  = document.getElementById("lyricsScroll");
+
+// ── File selection ────────────────────────────────────────────────────────────
+fileInput.addEventListener("change", e => handleFile(e.target.files[0]));
+
+dropZone.addEventListener("dragover",  e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+dropZone.addEventListener("dragleave", ()  => dropZone.classList.remove("drag-over"));
+dropZone.addEventListener("drop", e => {
+  e.preventDefault();
+  dropZone.classList.remove("drag-over");
+  handleFile(e.dataTransfer.files[0]);
+});
+
+function handleFile(file) {
+  if (!file) return;
+  audioFile = file;
+  fileName.textContent = file.name;
+  audioPlayer.src = URL.createObjectURL(file);
+  playerSection.classList.add("visible");
+  lyricsSection.classList.remove("visible");
+  setStatus("");
+}
+
+// ── Transcription ─────────────────────────────────────────────────────────────
+transcribeBtn.addEventListener("click", async () => {
+  if (!audioFile) return;
+
+  transcribeBtn.disabled = true;
+  setStatus('<span class="spinner"></span> Uploading & transcribing…', false);
+  lyricsSection.classList.remove("visible");
+
+  const formData = new FormData();
+  formData.append("file", audioFile);
+
+  try {
+    const res = await fetch(`${API_BASE}/transcribe`, {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || "Transcription failed");
+    }
+
+    const data = await res.json();
+    segments = data.segments;
+    renderLyrics(segments);
+    setStatus("");
+
+  } catch (err) {
+    setStatus(`Error: ${err.message}`, true);
+  } finally {
+    transcribeBtn.disabled = false;
+  }
+});
+
+// ── Render lyrics ─────────────────────────────────────────────────────────────
+function renderLyrics(segs) {
+  lyricsContainer.innerHTML = "";
+
+  segs.forEach((seg, idx) => {
+    const line = document.createElement("div");
+    line.className = "lyric-line";
+    line.dataset.idx = idx;
+
+    const ts = formatTime(seg.start);
+    line.innerHTML = `
+      <span class="lyric-timestamp">${ts}</span>
+      <span class="lyric-text">${escapeHtml(seg.text)}</span>
+    `;
+
+    // Click to seek audio
+    line.addEventListener("click", () => {
+      if (seg.start != null) {
+        audioPlayer.currentTime = seg.start;
+        audioPlayer.play();
+      }
+    });
+
+    lyricsContainer.appendChild(line);
+  });
+
+  lyricsCount.textContent = `${segs.length} lines`;
+  lyricsSection.classList.add("visible");
+}
+
+// ── Karaoke highlighting ──────────────────────────────────────────────────────
+audioPlayer.addEventListener("timeupdate", () => {
+  const t = audioPlayer.currentTime;
+  const lines = lyricsContainer.querySelectorAll(".lyric-line");
+
+  let activeIdx = -1;
+  segments.forEach((seg, idx) => {
+    const start = seg.start ?? 0;
+    const end   = seg.end   ?? Infinity;
+    if (t >= start && t < end) activeIdx = idx;
+  });
+
+  lines.forEach((line, idx) => {
+    const isActive = idx === activeIdx;
+    line.classList.toggle("active", isActive);
+
+    // Auto-scroll active line into view
+    if (isActive) {
+      line.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  });
+});
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function formatTime(secs) {
+  if (secs == null) return "--:--";
+  const m = Math.floor(secs / 60);
+  const s = (secs % 60).toFixed(1).padStart(4, "0");
+  return `${m}:${s}`;
+}
+
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function setStatus(msg, isError = false) {
+  statusEl.innerHTML = msg;
+  statusEl.className = "status" + (isError ? " error" : "");
+}
+</script>
+</body>
+</html>
